@@ -18,7 +18,7 @@ target_link_libraries(CSU_Minimap_Server
 target_compile_definitions(CSU_Minimap_Server
     PRIVATE
         CSU_FRONTEND_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../frontend"
-        CSU_MAP_DATA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../frontend/data/export.json"
+        CSU_MAP_DATA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../frontend/map.json"
         CSU_DB_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/csunimap.db"
 )
 

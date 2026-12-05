@@ -140,6 +140,7 @@ function initMap() {
 		maxPitch: 75,
 		attributionControl: { compact: true }
 	});
+        window.csuMap = state.map;
 
 	// zoom + compass (the compass also shows the tilt); right-drag or Ctrl+drag rotates/tilts
 	state.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");

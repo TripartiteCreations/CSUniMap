@@ -39,6 +39,14 @@ else()
         nlohmann_json::nlohmann_json)
 endif()
 
+# OpenSSL lets the server talk to Google (https) for Google sign-in.
+find_package(OpenSSL QUIET)
+if(OpenSSL_FOUND)
+    list(APPEND CSU_LIBS OpenSSL::SSL OpenSSL::Crypto)
+else()
+    message(WARNING "OpenSSL not found: Google sign-in will be disabled (username/password still works).")
+endif()
+
 add_executable(CSU_Minimap_Server
     src/main.cpp
 )
@@ -51,3 +59,7 @@ target_compile_definitions(CSU_Minimap_Server
         CSU_MAP_DATA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../frontend/map.json"
         CSU_DB_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/csunimap.db"
 )
+
+if(OpenSSL_FOUND)
+    target_compile_definitions(CSU_Minimap_Server PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+endif()

@@ -30,7 +30,8 @@ Additional features may be considered as development progresses and as project r
 * **Walking routes**: A* pathfinding over the campus paths, computed by the C++ server (`GET /api/route`), with an offline fallback in the browser
 * **Accounts and friends**: register/login, friend requests, opt-in live location sharing
 * **Meet-up points**: send a building or a spot on the map to a friend; they can walk a route to it
-* **Chat**: a global room for everyone signed in, plus private messages between friends
+* **Sign-in**: username/password or Google
+* **Chat**: separate tabs for a global room, private messages between friends, and group chats
 
 ## Build and run
 
@@ -49,7 +50,24 @@ Needs a C++20 compiler, CMake 3.20+, and the sqlite3 and libsodium development p
 cpp-httplib and nlohmann/json are downloaded automatically. On Windows with Visual Studio the
 vcpkg preset in `CMakePresets.json` is used instead.
 
-Termux: `pkg install clang cmake make pkg-config libsodium libsqlite git`.
+Termux: `pkg install clang cmake make pkg-config libsodium libsqlite openssl git`.
+
+### Google sign-in (optional)
+
+Without this, username/password login still works and the Google button is hidden.
+
+1. Open <https://console.cloud.google.com/>, create a project, then **APIs & Services > OAuth consent screen** and fill in the app name and your email.
+2. **Credentials > Create credentials > OAuth client ID > Web application**.
+3. Under **Authorized JavaScript origins** add `http://localhost:8080` (and your `https://` address if you host it).
+4. Copy the client ID (ends in `.apps.googleusercontent.com`) and start the server with it:
+
+```bash
+export CSU_GOOGLE_CLIENT_ID="1234-abcd.apps.googleusercontent.com"
+./build/backend/CSU_Minimap_Server
+```
+
+Google only allows sign-in from `localhost` or an `https://` address. The server needs OpenSSL
+(`pkg install openssl` on Termux) and internet access, because it asks Google to check each token.
 
 ## Technology
 

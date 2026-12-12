@@ -1,4 +1,5 @@
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -57,7 +58,10 @@ int main()
                       << " (routes will be straight lines)\n";
 
         registerApi(server, db, temp);
-        registerExtraApi(server, db, temp, chat, paths);
+        const char* googleId = std::getenv("CSU_GOOGLE_CLIENT_ID");
+        registerExtraApi(server, db, temp, chat, paths, googleId ? googleId : "");
+        std::cout << (googleId && *googleId ? "Google sign-in: enabled\n"
+                                            : "Google sign-in: off (set CSU_GOOGLE_CLIENT_ID to enable)\n");
 
         static std::atomic<bool> running{ true };
         std::thread([&]

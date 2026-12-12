@@ -52,6 +52,26 @@ vcpkg preset in `CMakePresets.json` is used instead.
 
 Termux: `pkg install clang cmake make pkg-config libsodium libsqlite openssl git`.
 
+### Test the social features with fake users
+
+`csu_seed` is built together with the server. Create your own account in the app first, then:
+
+```bash
+./build/backend/csu_seed users --me <your username>   # fake friends, requests, a group and some messages
+./build/backend/csu_seed live                          # (server running) fake friends move around campus,
+                                                       # chat, and answer your DMs and group messages
+./build/backend/csu_seed clean                         # remove every test_* user
+```
+
+Fake users are named `test_ana`, `test_ben`, ... with the password `password123`.
+Run `csu_seed help` for all options.
+
+### Building descriptions and photos
+
+Edit `frontend/js/data/buildingInfo.js`. Only three freely licensed photos of the Ampayon campus exist on
+Wikimedia Commons (Hinang Hall, Hiraya Hall, Kinaadman Hall); they are loaded from Commons and credited in
+the app. For the other buildings add your own photos to `frontend/images/buildings/` and point `image` at them.
+
 ### Google sign-in (optional)
 
 Without this, username/password login still works and the Google button is hidden.

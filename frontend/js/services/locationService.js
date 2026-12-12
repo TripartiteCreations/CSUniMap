@@ -1,4 +1,5 @@
 import { mockLocations } from "../data/mockLocations.js";
+import { BUILDING_INFO } from "../data/buildingInfo.js";
 
 // Location service.
 // Loads the campus map data from the backend (Overpass JSON or GeoJSON), turns named
@@ -52,14 +53,16 @@ function isLocationCandidate(tags) {
 }
 
 function buildLocation(id, tags, lat, lon) {
+	const info = BUILDING_INFO[tags.name] || {};   // curated description + photo (js/data/buildingInfo.js)
 	return {
 		id,
 		name: tags.name,
 		category: categorize(tags),
 		detail: detailFrom(tags),
-		description: tags.description || tags.note || "",
+		description: info.description || tags.description || tags.note || "",
 		locationNote: "",
-		image: PLACEHOLDER_IMAGE,
+		image: info.image || PLACEHOLDER_IMAGE,
+		imageCredit: info.imageCredit || null,
 		latitude: lat,
 		longitude: lon
 	};

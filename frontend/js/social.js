@@ -64,7 +64,16 @@
     async function api(path, method = 'GET', body) {
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers.Authorization = 'Bearer ' + token;
-        const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 20000);
+        let res;
+        try {
+            res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+        } catch (e) {
+            throw new Error(e.name === 'AbortError'
+                ? 'The server took too long to answer. Is it still running?'
+                : 'Cannot reach the server. Is it still running?');
+        } finally { clearTimeout(timer); }
         let data = {};
         try { data = await res.json(); } catch (e) { /* non-JSON response */ }
         if (res.status === 401 && token) logoutLocal('Session expired. Please sign in again.');
@@ -180,26 +189,48 @@
         localStorage.setItem('csu_token', token);
         view = { tab: 'friends', dm: null, group: null };
         window.csuSendPlace = sendPlace;
-        render();
-        refreshAll();
-        startPolling();
+        try {
+            render();
+            refreshAll();
+            startPolling();
+        } catch (e) {
+            console.error(e);
+            setMsg('Signed in, but part of the screen failed to load: ' + e.message, true);
+        }
     }
 
     // ---------- sign-in view ----------
     function showAuth(message) {
         stopPolling();
         clearMapLayers();
-        const err = el('div', { class: 'sp-note error' }, message || '');
-        const u = el('input', { type: 'text', placeholder: 'Username', autocomplete: 'username', maxlength: '20' });
+        // Errors are shown at the TOP of the card so the phone keyboard never hides them.
+        const err = el('div', { class: 'sp-note error', role: 'alert' }, message || '');
+        const u = el('input', { type: 'text', placeholder: 'Username', autocomplete: 'username', maxlength: '20', autocapitalize: 'none' });
         const p = el('input', { type: 'password', placeholder: 'Password (8+ characters)', autocomplete: 'current-password' });
+        let logBtn, regBtn;
+
+        const showError = (text) => { err.textContent = text; err.scrollIntoView({ block: 'nearest' }); };
+        const setBusy = (on, active, text) => {
+            [logBtn, regBtn].forEach(x => { x.disabled = on; });
+            if (on) active.textContent = text;
+            else { logBtn.textContent = 'Log in'; regBtn.textContent = 'Create account'; }
+        };
 
         const submit = async (path) => {
-            err.textContent = '';
+            const name = u.value.trim();
+            if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return showError('Username must be 3-20 characters: letters, numbers or underscore.');
+            if (path === '/register' && p.value.length < 8) return showError('Password must be at least 8 characters.');
+            if (!p.value) return showError('Enter your password.');
+            showError('');
             token = null;
-            try { onLogin(await api(path, 'POST', { username: u.value.trim(), password: p.value })); }
-            catch (e) { err.textContent = e.message; }
+            setBusy(true, path === '/login' ? logBtn : regBtn, path === '/login' ? 'Logging in...' : 'Creating...');
+            try { onLogin(await api(path, 'POST', { username: name, password: p.value })); }
+            catch (e) { showError(e.message); setBusy(false); }
         };
         p.addEventListener('keydown', e => { if (e.key === 'Enter') submit('/login'); });
+
+        logBtn = btn('Log in', () => submit('/login'), 'primary');
+        regBtn = btn('Create account', () => submit('/register'), 'ghost');
 
         const googleHolder = el('div', { class: 'sp-google' });
         const googleBlock = config.google_client_id
@@ -210,14 +241,12 @@
             el('div', { class: 'sp-card sp-auth' },
                 el('h3', {}, 'Join the campus community'),
                 el('p', { class: 'sp-sub' }, 'Sign in to add friends, share meet-up points and chat.'),
+                err,
                 googleBlock,
                 u, p,
-                el('div', { class: 'sp-row' },
-                    btn('Log in', () => submit('/login'), 'primary'),
-                    btn('Create account', () => submit('/register'), 'ghost')),
-                err)
+                el('div', { class: 'sp-row' }, logBtn, regBtn))
         ]);
-        if (config.google_client_id) mountGoogleButton(googleHolder, (m) => { err.textContent = m; });
+        if (config.google_client_id) mountGoogleButton(googleHolder, showError);
     }
 
     // ---------- loading ----------
@@ -432,7 +461,9 @@
         add.addEventListener('keydown', e => { if (e.key === 'Enter') addFriend(); });
 
         ui.pings = el('div'); ui.requests = el('div'); ui.friendList = el('div');
+        ui.account = el('div', { class: 'sp-card sp-account' });
         fill(ui.content, [
+            ui.account,
             el('label', { class: 'sp-card sp-share', for: 'sp-share' },
                 el('div', {}, el('div', { class: 'sp-strong' }, 'Share my location'),
                     el('div', { class: 'sp-sub' }, 'Friends see you on the map. Switch off any time.')),
@@ -455,6 +486,21 @@
         const incoming = friends.filter(f => f.relation === 'incoming');
         const outgoing = friends.filter(f => f.relation === 'outgoing');
         const list = accepted();
+        const onlineList = list.filter(f => isOnline(f.username));
+        const offlineList = list.filter(f => !isOnline(f.username));
+
+        if (ui.account && me) {
+            const stat = (n, label) => el('div', { class: 'sp-stat' }, el('b', {}, String(n)), el('span', {}, label));
+            fill(ui.account, [
+                el('div', { class: 'sp-acct-top' },
+                    el('span', { class: 'sp-avatar big', 'aria-hidden': 'true' }, initial(me.username)),
+                    el('div', {}, el('div', { class: 'sp-acct-name' }, me.username),
+                        el('div', { class: 'sp-sub' }, sharing ? 'Sharing your location' : 'Location sharing is off'))),
+                el('div', { class: 'sp-stats' },
+                    stat(list.length, 'Friends'), stat(onlineList.length, 'Online now'),
+                    stat(incoming.length, 'Requests'), stat(groups.length, 'Groups'))
+            ]);
+        }
 
         fill(ui.pings, [
             pings.length ? el('h4', { class: 'sp-h' }, 'Meet-up points') : null,
@@ -478,22 +524,27 @@
                 btn('Cancel', () => friendAct('/friends/remove', f.username), 'ghost small')))
         ]);
 
+        const friendRow = (f) => {
+            const on = isOnline(f.username);
+            const loc = locations.find(x => x.username === f.username);
+            return el('div', { class: 'sp-item' },
+                avatar(f.username),
+                el('span', { class: 'name' }, f.username,
+                    el('span', { class: 'sub' }, on ? 'Sharing location' : 'Not sharing')),
+                el('span', { class: 'dot ' + (on ? 'on' : 'off'), title: on ? 'Online' : 'Offline' }),
+                on ? btn(routedKey === 'f:' + f.username ? 'Clear' : 'Route', () => routeTo('f:' + f.username, loc.lat, loc.lng, f.username), 'primary small') : null,
+                btn('Chat', () => { view = { tab: 'dm', dm: f.username, group: null }; render(); }, 'ghost small'),
+                btn('Meet', () => sendPing(f.username), 'ghost small', 'Send a meet-up point'),
+                btn('\u2715', () => { if (confirm('Remove ' + f.username + ' from your friends?')) friendAct('/friends/remove', f.username); }, 'ghost small', 'Remove friend'));
+        };
+
         fill(ui.friendList, [
-            el('h4', { class: 'sp-h' }, 'Friends (' + list.length + ')'),
-            list.length ? null : el('div', { class: 'sp-empty' }, 'No friends yet. Add someone by username above.'),
-            list.map(f => {
-                const on = isOnline(f.username);
-                const loc = locations.find(x => x.username === f.username);
-                return el('div', { class: 'sp-item' },
-                    avatar(f.username),
-                    el('span', { class: 'name' }, f.username,
-                        el('span', { class: 'sub' }, on ? 'Sharing location' : 'Not sharing')),
-                    el('span', { class: 'dot ' + (on ? 'on' : 'off'), title: on ? 'Online' : 'Offline' }),
-                    on ? btn(routedKey === 'f:' + f.username ? 'Clear' : 'Route', () => routeTo('f:' + f.username, loc.lat, loc.lng, f.username), 'primary small') : null,
-                    btn('Chat', () => { view = { tab: 'dm', dm: f.username, group: null }; render(); }, 'ghost small'),
-                    btn('Meet', () => sendPing(f.username), 'ghost small', 'Send a meet-up point'),
-                    btn('\u2715', () => { if (confirm('Remove ' + f.username + ' from your friends?')) friendAct('/friends/remove', f.username); }, 'ghost small', 'Remove friend'));
-            })
+            list.length ? null : [el('h4', { class: 'sp-h' }, 'Friends'),
+                el('div', { class: 'sp-empty' }, 'No friends yet. Add someone by username above.')],
+            onlineList.length ? el('h4', { class: 'sp-h' }, 'Online now (' + onlineList.length + ')') : null,
+            onlineList.map(friendRow),
+            offlineList.length ? el('h4', { class: 'sp-h' }, 'Offline (' + offlineList.length + ')') : null,
+            offlineList.map(friendRow)
         ]);
     }
 
@@ -627,6 +678,7 @@
         if (!on) { stopSharing(true); return; }
         if (!navigator.geolocation) { setMsg('This browser has no geolocation.', true); ui.share.checked = false; return; }
         sharing = true;
+        renderFriendLists();
         watchId = navigator.geolocation.watchPosition(onPos, onPosError,
             { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
         heartbeatTimer = setInterval(() => { if (myPos) sendPosition(); }, HEARTBEAT_MS);
@@ -634,6 +686,7 @@
 
     function stopSharing(notifyServer) {
         sharing = false;
+        if (me) renderFriendLists();
         if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
         clearInterval(heartbeatTimer);
         if (myMarker) myMarker.remove();

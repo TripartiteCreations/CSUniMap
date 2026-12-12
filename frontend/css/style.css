@@ -190,3 +190,6 @@ button { font: inherit; }
     .suggested-box { right: 12px; bottom: 76px; }
     #modalOverlay { padding-top: 70px; }
 }
+
+.img-credit { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); }
+.img-credit a { color: var(--brand); }

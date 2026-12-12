@@ -1,4 +1,4 @@
-import { fetchLocations, fetchMapData, getMockLocations, getLoadReport, CATEGORIES } from "./services/locationService.js?v=5";
+import { fetchLocations, fetchMapData, getMockLocations, getLoadReport, CATEGORIES } from "./services/locationService.js?v=6";
 import { getRoute, setPathData } from "./services/routeService.js?v=6";
 
 // Map engine: MapLibre GL JS (loaded in index.html). It supports tilt, 360° rotation and 3D buildings.
@@ -442,12 +442,13 @@ function openDetails(id) {
 	const loc = state.locations.find(l => l.id === id);
 	if (!loc) return;
 	const categoryLine = loc.detail ? `${loc.category} - ${loc.detail}` : loc.category;
-	const html = `<img class="detail-img" src="${esc(loc.image)}" alt="Photo of ${esc(loc.name)}" onerror="this.style.display='none'">
+	const html = `<img class="detail-img" src="${esc(loc.image)}" alt="Photo of ${esc(loc.name)}" onerror="this.onerror=null;this.src='images/osm-placeholder.svg'">
 		<div class="detail-text">
 			<h2 class="detail-name"><span class="sr-only">Location: </span>${esc(loc.name)}</h2>
 			<div class="detail-cat"><span class="muted">Category:</span> <span class="chip chip-${catClass(loc.category)}">${esc(loc.category)}</span>${loc.detail ? ` <span class="muted">${esc(loc.detail)}</span>` : ""}</div>
 			<p>${esc(loc.description) || "No description available yet."}</p>
 			${loc.locationNote ? `<p><strong>Location:</strong> ${esc(loc.locationNote)}</p>` : ""}
+			${loc.imageCredit ? `<p class="img-credit">${loc.imageCredit.url ? `<a href="${esc(loc.imageCredit.url)}" target="_blank" rel="noopener noreferrer">${esc(loc.imageCredit.text)}</a>` : esc(loc.imageCredit.text)}</p>` : ""}
 		</div>
 		<div class="detail-actions">
 			<button class="get-route primary">Get Walking Route</button>

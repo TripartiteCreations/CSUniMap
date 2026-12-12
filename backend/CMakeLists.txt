@@ -63,3 +63,9 @@ target_compile_definitions(CSU_Minimap_Server
 if(OpenSSL_FOUND)
     target_compile_definitions(CSU_Minimap_Server PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
 endif()
+
+# Developer tool: fake users for testing the social features (see tools/csu_seed.cpp).
+add_executable(csu_seed ../tools/csu_seed.cpp)
+target_link_libraries(csu_seed PRIVATE ${CSU_LIBS})
+target_compile_definitions(csu_seed PRIVATE
+    CSU_DB_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/csunimap.db")

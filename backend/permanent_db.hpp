@@ -70,6 +70,7 @@ public:
             throw std::runtime_error("Could not open database: " + err);
         }
 
+        sqlite3_busy_timeout(db_, 3000); // wait instead of failing if another process (csu_seed) writes at the same time
         exec("PRAGMA foreign_keys = ON;");
         exec("PRAGMA journal_mode = WAL;");
         exec(
@@ -290,6 +291,24 @@ public:
             " (requester_id = ?2 AND addressee_id = ?1));");
         q.integer(1, a).integer(2, b);
         return q.step();
+    }
+
+    // Dev tool only (csu_seed clean): deletes users whose name starts with `prefix`, with their
+    // friendships, messages and group memberships (foreign keys cascade). Returns how many.
+    int deleteUsersWithPrefix(const std::string& prefix)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::string like;
+        for (char c : prefix)
+        {
+            if (c == '%' || c == '_' || c == '\\') like.push_back('\\');
+            like.push_back(c);
+        }
+        like.push_back('%');
+        Stmt del(db_, "DELETE FROM users WHERE username LIKE ?1 ESCAPE '\\';");
+        del.text(1, like);
+        del.step();
+        return sqlite3_changes(db_);
     }
 
     // ---------- Google accounts ----------

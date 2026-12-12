@@ -167,3 +167,15 @@
     }
     .sp-head { padding-top: 14px; }
 }
+
+/* ---------- account card ---------- */
+.sp-account { background: linear-gradient(100deg, var(--brand-2), #0f63ad); color: #fff; border: 0; }
+.sp-acct-top { display: flex; align-items: center; gap: 12px; }
+.sp-acct-name { font-weight: 800; font-size: 1.1rem; }
+.sp-account .sp-sub { color: rgba(255,255,255,0.8); margin: 0; }
+.sp-avatar.big { width: 46px; height: 46px; font-size: 1.3rem; background: var(--accent); color: var(--ink); }
+.sp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+.sp-stat { padding: 7px 2px; border-radius: 10px; background: rgba(255,255,255,0.14); text-align: center; }
+.sp-stat b { display: block; font-size: 1.15rem; }
+.sp-stat span { font-size: 0.68rem; opacity: 0.85; }
+.sp-drawer button:disabled { opacity: 0.6; cursor: progress; }

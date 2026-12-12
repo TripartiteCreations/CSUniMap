@@ -1,5 +1,5 @@
 import { fetchLocations, fetchMapData, getMockLocations, getLoadReport, CATEGORIES } from "./services/locationService.js?v=5";
-import { getRoute, setPathData } from "./services/routeService.js?v=5";
+import { getRoute, setPathData } from "./services/routeService.js?v=6";
 
 // Map engine: MapLibre GL JS (loaded in index.html). It supports tilt, 360° rotation and 3D buildings.
 // NOTE: MapLibre uses [longitude, latitude] order; the app's data uses latitude / longitude fields.
@@ -451,10 +451,15 @@ function openDetails(id) {
 		</div>
 		<div class="detail-actions">
 			<button class="get-route primary">Get Walking Route</button>
+			<button class="send-place">Send to Friend</button>
 			<button class="back-to-map">← Back to Map</button>
 		</div>`;
 	showScreen(`Location Details: ${loc.name}`, html, (root) => {
 		root.querySelector(".get-route").addEventListener("click", () => openRouteSelection(id));
+		root.querySelector(".send-place").addEventListener("click", () => {
+			if (typeof window.csuSendPlace === "function") window.csuSendPlace(loc);
+			else alert("Log in from the Friends panel to send places to friends.");
+		});
 		root.querySelector(".back-to-map").addEventListener("click", () => {
 			closeModal();
 			focusOnLocation(id);

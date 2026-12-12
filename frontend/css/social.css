@@ -134,3 +134,29 @@
     border: 3px solid #fff;
     box-shadow: 0 0 0 2px rgba(47, 111, 237, .35);
 }
+
+/* chat */
+#social-panel select {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--sp-brass);
+    border-radius: 8px;
+    background: #fffdf7;
+    color: var(--sp-navy);
+    font: inherit;
+}
+.sp-chat-log {
+    height: 140px;
+    overflow-y: auto;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    border: 1px solid rgba(176, 141, 87, .5);
+    border-radius: 8px;
+    background: #fffdf7;
+    font-size: 13px;
+}
+.sp-chat-msg { margin-bottom: 4px; overflow-wrap: anywhere; }
+.sp-chat-msg b { color: var(--sp-brass); }
+.sp-chat-msg.mine b { color: var(--sp-navy); }

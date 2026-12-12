@@ -1,5 +1,6 @@
 // routeService: walking routes along the campus path network.
 // The graph is built from the highway lines (footway, service, steps, ...) in the backend map data.
+// Routes come from the C++ backend (/api/route); this file is the offline fallback.
 // If no path data is available, or a place is too far from any path, it falls back to a straight line.
 
 const WALK_SPEED = 1.4;     // m/s
@@ -150,7 +151,26 @@ function pathRoute(from, to) {
 	};
 }
 
+// Ask the C++ backend first (A* over the campus paths). Returns null if it is not reachable,
+// so the app still works when the page is opened without the server.
+async function serverRoute(from, to) {
+	try {
+		const q = new URLSearchParams({
+			from_lat: from.latitude, from_lng: from.longitude, to_lat: to.latitude, to_lng: to.longitude
+		});
+		const res = await fetch(`/api/route?${q}`);
+		if (!res.ok) return null;
+		const d = await res.json();
+		if (!d.success || !Array.isArray(d.coords)) return null;
+		return { coords: d.coords, distance: d.distance, durationSeconds: d.duration_seconds, source: d.source };
+	} catch (e) {
+		return null;
+	}
+}
+
 export async function getRoute(fromLocation, toLocation) {
 	if (!fromLocation || !toLocation) throw new Error("Missing endpoints");
-	return (graph && pathRoute(fromLocation, toLocation)) || straightRoute(fromLocation, toLocation);
+	return (await serverRoute(fromLocation, toLocation))
+		|| (graph && pathRoute(fromLocation, toLocation))
+		|| straightRoute(fromLocation, toLocation);
 }

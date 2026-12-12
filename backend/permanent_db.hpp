@@ -26,6 +26,14 @@ struct FriendEntry
     std::string  relation; // "friend" | "incoming" | "outgoing"
 };
 
+struct DirectMessage
+{
+    std::int64_t id;
+    std::int64_t fromId;
+    std::string  text;
+    std::int64_t sentAt; // unix seconds
+};
+
 class PermanentDb
 {
 public:
@@ -60,7 +68,15 @@ public:
             "  addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
             "  status       TEXT NOT NULL CHECK (status IN ('pending','accepted')),"
             "  PRIMARY KEY (requester_id, addressee_id)"
-            ");");
+            ");"
+            "CREATE TABLE IF NOT EXISTS messages ("
+            "  id         INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+            "  to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+            "  body       TEXT NOT NULL,"
+            "  created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))"
+            ");"
+            "CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages (from_id, to_id, id);");
     }
 
     ~PermanentDb()
@@ -231,6 +247,34 @@ public:
             " (requester_id = ?2 AND addressee_id = ?1));");
         q.integer(1, a).integer(2, b);
         return q.step();
+    }
+
+    // ---------- direct messages (friends only; the caller checks isFriend) ----------
+
+    std::int64_t addMessage(std::int64_t from, std::int64_t to, const std::string& text)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        Stmt ins(db_, "INSERT INTO messages (from_id, to_id, body) VALUES (?1, ?2, ?3);");
+        ins.integer(1, from).integer(2, to).text(3, text);
+        ins.step();
+        return sqlite3_last_insert_rowid(db_);
+    }
+
+    // Conversation between a and b with id > sinceId, oldest first (at most `limit`, the newest ones).
+    std::vector<DirectMessage> messagesBetween(std::int64_t a, std::int64_t b,
+                                               std::int64_t sinceId, int limit = 100)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<DirectMessage> out;
+        Stmt q(db_,
+            "SELECT id, from_id, body, created_at FROM ("
+            "  SELECT id, from_id, body, created_at FROM messages "
+            "  WHERE id > ?3 AND ((from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)) "
+            "  ORDER BY id DESC LIMIT ?4) ORDER BY id ASC;");
+        q.integer(1, a).integer(2, b).integer(3, sinceId).integer(4, limit);
+        while (q.step())
+            out.push_back({ q.i64(0), q.i64(1), q.str(2), q.i64(3) });
+        return out;
     }
 
 private:

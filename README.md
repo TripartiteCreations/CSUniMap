@@ -24,11 +24,38 @@ The project is planned to develop progressively through the following stages:
 
 Additional features may be considered as development progresses and as project requirements allow.
 
+## Features
+
+* Interactive campus map (MapLibre GL) with search, categories and 3D buildings
+* **Walking routes**: A* pathfinding over the campus paths, computed by the C++ server (`GET /api/route`), with an offline fallback in the browser
+* **Accounts and friends**: register/login, friend requests, opt-in live location sharing
+* **Meet-up points**: send a building or a spot on the map to a friend; they can walk a route to it
+* **Chat**: a global room for everyone signed in, plus private messages between friends
+
+## Build and run
+
+The whole backend (web server, API, database, pathfinding) is C++. There is no Python.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/backend/CSU_Minimap_Server
+```
+
+Then open <http://localhost:8080>. The server also serves the `frontend/` folder and sends
+`Cache-Control: no-store`, so edits show up on refresh.
+
+Needs a C++20 compiler, CMake 3.20+, and the sqlite3 and libsodium development packages.
+cpp-httplib and nlohmann/json are downloaded automatically. On Windows with Visual Studio the
+vcpkg preset in `CMakePresets.json` is used instead.
+
+Termux: `pkg install clang cmake make pkg-config libsodium libsqlite git`.
+
 ## Technology
 
 The project currently uses:
 
-* **C++** — Core application and server
+* **C++** — Core application and server (API, SQLite, pathfinding, chat)
 * **HTML** — Web structure
 * **CSS** — Interface styling
 * **JavaScript** — Client-side interaction

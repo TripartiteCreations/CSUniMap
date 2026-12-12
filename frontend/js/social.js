@@ -15,6 +15,7 @@
     let pollTimer = null, heartbeatTimer = null;
     let friends = [], locations = [], pings = [];
     let targetName = null;
+    let chatChannel = 'global', chatMsgs = [], chatLastId = 0, routedKey = null;
 
     const friendMarkers = new Map();
     const pingMarkers = new Map();
@@ -23,6 +24,7 @@
 
     const getMap = () => window.csuMap;
     const LINE_SRC = 'sp-target', LINE_LAYER = 'sp-target-line';
+    const ROUTE_SRC = 'sp-route', ROUTE_LAYER = 'sp-route-line';
 
     // ---------- tiny DOM helper (text is always set as text, never HTML) ----------
     function el(tag, props, ...kids) {
@@ -124,13 +126,32 @@
         ui.pings = el('div');
         ui.requests = el('div');
         ui.friends = el('div');
+        ui.chatSel = el('select', { onchange: e => { chatChannel = e.target.value; loadChat(true).catch(() => { }); } });
+        ui.chatLog = el('div', { class: 'sp-chat-log' });
+        ui.chatInput = el('input', { type: 'text', placeholder: 'Message...', maxlength: '300' });
+        const sendChat = async () => {
+            const text = ui.chatInput.value.trim();
+            if (!text) return;
+            try {
+                if (chatChannel === 'global') await api('/chat/global', 'POST', { text });
+                else await api('/chat/dm', 'POST', { username: chatChannel, text });
+                ui.chatInput.value = '';
+                await loadChat(false);
+            } catch (e) { setMsg(e.message, true); }
+        };
+        ui.chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+        updateChatOptions();
 
         fill(body, [
             el('div', { class: 'sp-row between' },
                 el('label', { class: 'sp-share', for: 'sp-share' }, ui.share, ' Share my location'),
                 btn('Log out', logout, 'secondary small')),
             el('div', { class: 'sp-row' }, addInput, btn('Add', addFriend)),
-            ui.msg, ui.pings, ui.requests, ui.friends
+            ui.msg, ui.pings, ui.requests, ui.friends,
+            el('h4', {}, 'Chat'),
+            ui.chatSel, ui.chatLog,
+            el('div', { class: 'sp-row' }, ui.chatInput, btn('Send', sendChat)),
+            el('div', { class: 'sp-empty' }, 'Global chat is public to everyone signed in. Do not share personal details.')
         ]);
 
         refreshAll();
@@ -138,7 +159,7 @@
     }
 
     // ---------- loading ----------
-    async function loadFriends() { friends = (await api('/friends')).friends; renderFriends(); }
+    async function loadFriends() { friends = (await api('/friends')).friends; renderFriends(); updateChatOptions(); }
     async function loadLocations() {
         locations = (await api('/friends/locations')).locations;
         renderMarkers(); renderFriends(); updateTarget(false);
@@ -146,7 +167,52 @@
     async function loadPings() { pings = (await api('/pings')).pings; renderPings(); renderPingMarkers(); }
 
     function refreshAll() {
-        return Promise.all([loadFriends(), loadLocations(), loadPings()]).catch(() => { });
+        return Promise.all([loadFriends(), loadLocations(), loadPings(), loadChat(false)]).catch(() => { });
+    }
+
+    // ---------- chat (global room + friend DMs) ----------
+    function openDm(username) {
+        chatChannel = username;
+        updateChatOptions();
+        panel.classList.remove('collapsed');
+        loadChat(true).catch(() => { });
+    }
+
+    function updateChatOptions() {
+        if (!ui.chatSel) return;
+        const names = friends.filter(f => f.relation === 'friend').map(f => f.username);
+        if (chatChannel !== 'global' && !names.includes(chatChannel)) chatChannel = 'global';
+        fill(ui.chatSel, [
+            el('option', { value: 'global' }, 'Global chat'),
+            names.map(n => el('option', { value: n }, 'DM: ' + n))
+        ]);
+        ui.chatSel.value = chatChannel;
+    }
+
+    async function loadChat(reset) {
+        if (!ui.chatLog) return;
+        const channel = chatChannel;
+        if (reset) { chatMsgs = []; chatLastId = 0; renderChat(); }
+        const path = channel === 'global'
+            ? '/chat/global?since=' + chatLastId
+            : '/chat/dm?with=' + encodeURIComponent(channel) + '&since=' + chatLastId;
+        let d;
+        try { d = await api(path); }
+        catch (e) { if (channel !== 'global') { chatChannel = 'global'; updateChatOptions(); loadChat(true); } return; }
+        if (channel !== chatChannel || !d.messages.length) return;   // switched channel meanwhile / nothing new
+        chatMsgs.push(...d.messages);
+        chatLastId = d.messages[d.messages.length - 1].id;
+        renderChat();
+    }
+
+    function renderChat() {
+        if (!ui.chatLog) return;
+        const log = ui.chatLog;
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+        fill(log, chatMsgs.slice(-100).map(m =>
+            el('div', { class: 'sp-chat-msg' + (me && m.from === me.username ? ' mine' : '') },
+                el('b', {}, m.from + ': '), m.text)));      // text only, never HTML
+        if (atBottom) log.scrollTop = log.scrollHeight;
     }
     function startPolling() { stopPolling(); pollTimer = setInterval(refreshAll, POLL_MS); }
     function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
@@ -186,6 +252,8 @@
                     el('span', { class: 'dot ' + (isOn ? 'on' : 'off'), title: isOn ? 'Sharing location' : 'Not sharing' }),
                     el('span', { class: 'name' }, f.username),
                     isOn ? btn(isTarget ? 'Stop' : 'Point', () => pointAt(f.username), 'small') : null,
+                    isOn ? btn('Route', () => { const l = locations.find(x => x.username === f.username); if (l) routeTo('f:' + f.username, l.lat, l.lng, f.username); }, 'small') : null,
+                    btn('Chat', () => openDm(f.username), 'secondary small'),
                     btn('Ping', () => sendPing(f.username), 'secondary small'),
                     btn('✕', () => { if (confirm('Remove ' + f.username + '?')) act('/friends/remove', f.username); }, 'secondary small'));
             })
@@ -237,22 +305,63 @@
         renderFriends();
     }
 
-    function setLine(coords) {
+    function drawLine(src, layer, coords, paint) {
         const map = getMap();
         const draw = () => {
             const data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords || [] } };
-            if (!map.getSource(LINE_SRC)) {
-                map.addSource(LINE_SRC, { type: 'geojson', data });
-                map.addLayer({
-                    id: LINE_LAYER, type: 'line', source: LINE_SRC,
-                    paint: { 'line-color': '#b08d57', 'line-width': 3, 'line-dasharray': [2, 2] }
-                });
+            if (!map.getSource(src)) {
+                map.addSource(src, { type: 'geojson', data });
+                map.addLayer({ id: layer, type: 'line', source: src, paint });
             } else {
-                map.getSource(LINE_SRC).setData(data);
+                map.getSource(src).setData(data);
             }
         };
         if (map.isStyleLoaded()) draw(); else map.once('load', draw);
     }
+
+    function setLine(coords) {
+        drawLine(LINE_SRC, LINE_LAYER, coords,
+            { 'line-color': '#b08d57', 'line-width': 3, 'line-dasharray': [2, 2] });
+    }
+
+    // Walking route (from the C++ backend) drawn as a solid line.
+    function setRouteLine(coords) {
+        drawLine(ROUTE_SRC, ROUTE_LAYER, coords, { 'line-color': '#0b4f8a', 'line-width': 5, 'line-opacity': 0.85 });
+    }
+
+    async function routeTo(key, lat, lng, label) {
+        const map = getMap();
+        if (routedKey === key) {            // second click on the same target clears the route
+            routedKey = null; setRouteLine(null); setMsg(''); return;
+        }
+        if (!myPos) { setMsg('Turn on "Share my location" to get directions.', true); return; }
+        try {
+            const q = new URLSearchParams({ from_lat: myPos.lat, from_lng: myPos.lng, to_lat: lat, to_lng: lng });
+            const d = await api('/route?' + q);
+            const coords = d.coords.map(c => [c[1], c[0]]);
+            routedKey = key;
+            setRouteLine(coords);
+            const mins = Math.max(1, Math.round(d.duration_seconds / 60));
+            setMsg(label + ': ' + d.distance + ' m, about ' + mins + ' min walk' +
+                (d.source === 'straight' ? ' (straight line, no path nearby)' : '') + '. Tap again to clear.');
+            const b = coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+            map.fitBounds(b, { padding: 80, maxZoom: 19, duration: 800 });
+        } catch (e) { setMsg(e.message, true); }
+    }
+
+    // Send a campus building (from the location details screen) to a friend as a meet-up ping.
+    window.csuSendPlace = async function (loc) {
+        if (!me) { alert('Log in from the Friends panel to send places to friends.'); return; }
+        const accepted = friends.filter(f => f.relation === 'friend').map(f => f.username);
+        if (!accepted.length) { alert('Add a friend first (Friends panel).'); return; }
+        const name = window.prompt('Send "' + loc.name + '" to which friend?\n' + accepted.join(', '), accepted[0]);
+        if (!name) return;
+        try {
+            await api('/pings', 'POST', { username: name.trim(), lat: loc.latitude, lng: loc.longitude, label: loc.name.slice(0, 60) });
+            setMsg('Sent ' + loc.name + ' to ' + name.trim() + '.');
+            panel.classList.remove('collapsed');
+        } catch (e) { setMsg(e.message, true); alert(e.message); }
+    };
 
     function updateTarget(fly) {
         const map = getMap();
@@ -304,6 +413,7 @@
             pings.map(p => el('div', { class: 'sp-item ping' },
                 el('span', { class: 'name' }, p.from + ': ' + p.label),
                 btn('Go', () => goToPing(p), 'small'),
+                btn('Route', () => routeTo('p:' + p.id, p.lat, p.lng, p.label), 'small'),
                 btn('✕', () => dismissPing(p), 'secondary small')))
         ]);
     }
@@ -379,9 +489,10 @@
     function clearMapLayers() {
         friendMarkers.forEach(m => m.remove()); friendMarkers.clear();
         pingMarkers.forEach(m => m.remove()); pingMarkers.clear();
-        targetName = null;
-        if (getMap()) setLine(null);
+        targetName = null; routedKey = null;
+        if (getMap()) { setLine(null); setRouteLine(null); }
         friends = []; locations = []; pings = [];
+        chatChannel = 'global'; chatMsgs = []; chatLastId = 0;
     }
 
     async function logout() {

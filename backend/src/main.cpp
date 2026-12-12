@@ -8,6 +8,9 @@
 #include <httplib.h>
 
 #include "../api.hpp"
+#include "../api_extra.hpp"
+#include "../chat_store.hpp"
+#include "../pathfinder.hpp"
 #include "../permanent_db.hpp"
 #include "../temp_store.hpp"
 
@@ -26,6 +29,13 @@ int main()
 {
     httplib::Server server;
 
+    // Never cache: replaces the old Python dev server, whose only job was sending this header.
+    server.set_post_routing_handler(
+        [](const httplib::Request&, httplib::Response& res)
+        {
+            res.set_header("Cache-Control", "no-store");
+        });
+
     if (!server.set_mount_point("/", CSU_FRONTEND_PATH))
     {
         std::cerr << "ERROR: Could not mount frontend directory.\n";
@@ -38,7 +48,16 @@ int main()
     {
         static PermanentDb db(CSU_DB_PATH);
         static TempStore temp;
+        static ChatStore chat;
+        static PathFinder paths;
+        if (paths.load(CSU_MAP_DATA_PATH))
+            std::cout << "Pathfinding: loaded " << paths.nodeCount() << " path nodes\n";
+        else
+            std::cout << "Pathfinding: no path data in " << CSU_MAP_DATA_PATH
+                      << " (routes will be straight lines)\n";
+
         registerApi(server, db, temp);
+        registerExtraApi(server, db, temp, chat, paths);
 
         static std::atomic<bool> running{ true };
         std::thread([&]
@@ -83,7 +102,7 @@ int main()
                 res.set_content(
                     R"({
                     "success": false,
-                    "error": "Could not open export.json"
+                    "error": "Could not open map data"
                 })",
                     "application/json"
                 );
@@ -99,6 +118,7 @@ int main()
     std::cout << "Website : http://localhost:8080/\n";
     std::cout << "Test    : http://localhost:8080/api/test\n";
     std::cout << "Map     : http://localhost:8080/api/map\n";
+    std::cout << "Route   : http://localhost:8080/api/route?from_lat=8.9560&from_lng=125.5975&to_lat=8.9540&to_lng=125.5972\n";
 
     if (!server.listen("0.0.0.0", 8080))
     {

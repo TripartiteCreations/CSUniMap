@@ -179,3 +179,8 @@
 .sp-stat b { display: block; font-size: 1.15rem; }
 .sp-stat span { font-size: 0.68rem; opacity: 0.85; }
 .sp-drawer button:disabled { opacity: 0.6; cursor: progress; }
+
+/* long rows (name + several buttons) wrap onto a second line instead of squeezing the name */
+.sp-item { flex-wrap: wrap; }
+.sp-item .name, .sp-row-btn .name { flex: 1 1 110px; }
+.sp-item > button:first-of-type { margin-left: auto; }
